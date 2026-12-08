@@ -175,14 +175,14 @@
     <h3 id="tray-title">线路对比</h3><div id="pins"></div>
     <div class="actions"><button type="button" class="quiet" id="overlay" aria-pressed="false">在图上叠加</button><button type="button" class="solid" id="compare-open">并排看站序</button><button type="button" class="quiet" id="compare-clear">清空</button></div>
   </section>
-  <p class="note"><span id="data-note">数据来自 OpenStreetMap，正在载入线路。</span> <a href="./routes.json">下载站点与线路数据</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">数据许可 ODbL 1.0</a></p>
+  <p class="note"><span id="data-note">数据来自 OpenStreetMap，正在载入线路。</span> <a id="route-data" href="./routes.json?revision=2">下载站点与线路数据</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">数据许可 ODbL 1.0</a></p>
 </main>
 <dialog id="compare-box" aria-labelledby="compare-title"><form method="dialog" class="dialog-head"><h2 id="compare-title">并排看站序</h2><button class="quiet">关闭</button></form><div id="compare-content"></div></dialog>
 <output id="notice" role="status" hidden></output>
 <script type="module">
 'use strict';
 const get = id => document.getElementById(id);
-const data = await fetch('./routes.json').then(response=>{
+const data = await fetch(get('route-data').href,{cache:'no-cache'}).then(response=>{
   if (!response.ok) throw new Error('Failed to load route data');
   return response.json();
 }).catch(error=>{
