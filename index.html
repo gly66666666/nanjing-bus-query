@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>南京公交查询</title>
+<style>
+  :root{color-scheme:light;--ink:#172d29;--muted:#506861;--green:#07634d;--dark:#103a30;--mint:#e6f4ed;--line:#d8e4de;--page:#f2f6f3;font:14px "Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;color:var(--ink);background:var(--page)}
+  h1,h2,h3,p,ol{margin:0}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button:disabled{cursor:default;opacity:.5}
+  :focus-visible{outline:3px solid #22816b;outline-offset:2px}
+  .shell{width:min(100%,1500px);margin:auto;padding-inline:28px}
+  .top{background:var(--dark);color:white}
+  .top .shell,.identity{display:flex;align-items:center;gap:14px}
+  .top .shell{justify-content:space-between;padding-block:18px}
+  .mark{flex:none;width:43px;height:43px;display:grid;place-items:center;border:1px solid #65ad96;border-radius:10px;background:#235244}
+  .mark i{position:relative;width:22px;height:15px;border:2px solid #c2efdf;border-radius:4px}
+  .mark i::before{content:"";position:absolute;inset:2px 3px 5px;border-radius:1px;background:#c2efdf}
+  .mark i::after{content:"";position:absolute;bottom:-4px;left:2px;width:4px;height:4px;border-radius:50%;background:#c2efdf;box-shadow:10px 0 #c2efdf}
+  h1{font-weight:750;font-size:clamp(1.42rem,4vw,1.9rem)}
+  h2{font-size:1.12rem}
+  h3{font-size:1rem}
+  .top p{color:#c7e9dd;font-size:.84rem;margin-top:4px}
+  .count-top{text-align:right;line-height:1.5}
+  .panel{background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #183b2c0e;min-width:0}
+  .search-panel{display:flex;align-items:center;gap:13px;padding:13px 15px;margin:16px 0}
+  .modes{display:flex;gap:3px;background:#edf4ef;border-radius:8px;padding:3px}
+  .modes button,.quiet,.solid{border:1px solid transparent;padding:7px 10px;background:none;border-radius:6px;font-weight:650;white-space:nowrap}
+  .modes button[aria-pressed=true],.solid{background:var(--green);color:white}
+  .solid:hover:not(:disabled){background:var(--dark)}
+  .quiet{background:white;border-color:var(--line)}
+  .quiet:hover,.quiet[aria-pressed=true]{background:var(--mint)}
+  .search{display:flex;flex:1;min-width:130px;border:1px solid #b9cdc2;border-radius:8px;background:#fbfdfb}
+  .search:focus-within{border-color:var(--green);box-shadow:0 0 0 2px #d2ebe0}
+  #query{width:100%;border:0;outline:none;background:transparent;padding:10px 12px}
+  #query::-webkit-search-cancel-button{display:none}
+  #clear-query{flex:none;width:35px;border:0;background:none;font-size:1.2rem;color:var(--muted)}
+  .quick,.actions{display:flex;gap:6px}
+  .layout{display:grid;grid-template-columns:minmax(245px,.88fr) minmax(0,2.9fr);gap:14px;align-items:start}
+  .catalog-top,.subhead,.header-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .catalog-top{padding:13px 13px 0}
+  .muted,.small,.note{color:var(--muted);font-size:.85rem}
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:9px 12px 2px}
+  .filters select{width:100%;border:1px solid var(--line);padding:6px;border-radius:6px;background:#fbfdfb}
+  #results{height:clamp(320px,calc(100vh - 282px),600px);overflow:auto;padding:6px 8px;scrollbar-width:thin}
+  .result{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;border-bottom:1px solid #e9efeb}
+  .result.current{background:var(--mint);border-radius:7px;border-color:transparent}
+  .result-main,.stop-item,.served{font:inherit;text-align:left;background:none;border:0;width:100%;min-width:0}
+  .result-main{padding:9px 8px}
+  .result-main b,.served b{display:block}
+  .result-main:hover b,.stop-item:hover,.served:hover{color:var(--green);text-decoration:underline}
+  .result-summary{display:block;color:var(--muted);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+  .pin{width:29px;height:29px;margin-right:4px;border-radius:6px;border:1px solid transparent;background:none;color:var(--green);font-size:1.12rem}
+  .pin:hover,.pin[aria-pressed=true]{background:#d5eee2;border-color:#c7e1d4}
+  .more{margin:8px;width:calc(100% - 16px)}
+  .empty{color:var(--muted);padding:20px 12px;line-height:1.6}
+  #detail{scroll-margin-top:8px}
+  #detail-head{min-height:103px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .header-row{align-items:flex-start}
+  #detail-title{font-size:1.44rem;overflow-wrap:anywhere}
+  .direction{margin-top:4px}
+  .facts{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:9px;color:var(--muted);font-size:.84rem}
+  .facts b{color:var(--ink)}
+  .service{margin-top:5px;color:var(--muted);font-size:.83rem}
+  .detail-grid{display:grid;grid-template-columns:minmax(190px,.92fr) minmax(0,2.15fr)}
+  .stop-panel{border-right:1px solid var(--line);min-width:0}
+  .subhead{min-height:47px;padding:7px 11px;border-bottom:1px solid var(--line)}
+  .subhead .quiet{font-size:.79rem;padding:5px 6px}
+  #stops,.map-frame{height:clamp(300px,calc(100vh - 388px),500px)}
+  #stops{overflow:auto;scrollbar-width:thin;padding:6px 8px}
+  #stops ol{list-style:none;padding:0}
+  .stop-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;border-radius:6px}
+  .stop-row::before{content:"";position:absolute;left:13px;top:0;bottom:0;border-left:2px solid #a8cfc0;pointer-events:none}
+  .stop-row:first-child::before{top:50%}
+  .stop-row:last-child::before{bottom:50%}
+  .stop-row.active,.served:hover{background:var(--mint)}
+  .stop-item{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 1px 5px 7px;overflow-wrap:anywhere}
+  .stop-dot{width:14px;height:14px;flex:none;border:2px solid var(--green);background:white;border-radius:50%;z-index:1}
+  .stop-row.active .stop-dot,.stop-row:first-child .stop-dot,.stop-row:last-child .stop-dot{background:var(--green)}
+  .stop-row.far .stop-dot{border-color:#94641c;background:#fff4dc}
+  .stop-index{min-width:13px;color:var(--muted);font-size:.75rem;font-variant-numeric:tabular-nums}
+  .stop-alias{display:block;color:var(--muted);font-size:.75rem;font-weight:400}
+  .station-link{border:0;background:none;color:var(--green);font-size:.77rem;padding:4px}
+  .station-link:hover{text-decoration:underline}
+  .served{padding:8px;border-bottom:1px solid #e8efea;border-radius:4px}
+  .map-panel{min-width:0}
+  #map-caption{text-align:right}
+  .map-frame{position:relative;overflow:hidden;background:#edf3ed;background-image:linear-gradient(#dce7e078 1px,transparent 1px),linear-gradient(90deg,#dce7e078 1px,transparent 1px);background-size:36px 36px}
+  #map{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline-offset:-3px}
+  #map.dragging{cursor:grabbing}
+  .zoom{position:absolute;top:11px;right:11px;display:grid;background:white;border:1px solid #bed1c6;border-radius:8px;overflow:hidden}
+  .zoom button{border:0;background:white;width:33px;height:33px;font-size:1.1rem}
+  .zoom button:hover{background:var(--mint)}
+  .zoom button+button{border-top:1px solid var(--line)}
+  .north{position:absolute;left:12px;top:10px;color:#40665a;font-size:.76rem;font-weight:750;pointer-events:none}
+  .map-label{position:absolute;left:10px;bottom:10px;padding:6px 8px;background:white;border:1px solid #bdd3c7;border-radius:6px;color:var(--dark);font-weight:700;pointer-events:none}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 13px;padding:9px 11px;border-top:1px solid var(--line);color:var(--muted);font-size:.76rem}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:17px;border-top:2px solid var(--green)}
+  .legend .faint{border-color:#9eafa5}
+  .legend .connector{border-top-style:dotted}
+  .legend .estimate{border-top-style:dashed}
+  .legend .outlier{width:10px;height:10px;border:2px solid #94641c;border-radius:50%}
+  .legend .attribution{margin-inline-start:auto;color:var(--muted)}
+  .filters{grid-template-columns:1fr}
+  .compare{position:sticky;bottom:8px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:12px;padding:9px 11px;border-color:#99baac;background:#fafffc}
+  #pins{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+  .pin-chip{border:1px solid var(--line);border-radius:15px;padding:4px 8px;background:white}
+  .pin-chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+  .note{margin:11px 0 22px;line-height:1.6}
+  dialog{width:min(1050px,calc(100vw - 22px));max-height:calc(100vh - 26px);border:1px solid var(--line);border-radius:10px;padding:0;color:var(--ink)}
+  dialog::backdrop{background:#122d268e}
+  .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+  #compare-content{padding:12px 14px}
+  #compare-content>p{margin:6px 0 10px}
+  .columns{display:flex;gap:8px;overflow:auto}
+  .column{flex:1 0 155px;border:1px solid var(--line);border-top-width:3px;border-radius:5px;padding:9px}
+  .column ol{padding-left:22px;font-size:.86rem}
+  .column li{margin-top:4px}
+  .column .shared{font-weight:750;color:var(--green)}
+  #notice{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--dark);border-radius:6px;padding:7px 9px;color:white;z-index:4}
+  .sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+  @media(max-width:1000px){.shell{padding-inline:15px}.layout{grid-template-columns:235px minmax(0,1fr)}.quick{display:none}.detail-grid{grid-template-columns:minmax(172px,1fr) minmax(0,1.7fr)}}
+  @media(max-width:780px){.layout{display:block}#detail{margin-top:12px}#results{height:min(34vh,260px)}#stops,.map-frame{height:360px}#map{touch-action:pan-y}}
+  @media(max-width:520px){.shell{padding-inline:9px}.count-top{display:none}.search-panel{gap:6px;flex-wrap:wrap;padding:9px}.search{flex:1 0 100%}.detail-grid{display:flex;flex-direction:column-reverse}.stop-panel{border-right:0;border-top:1px solid var(--line)}#stops,.map-frame{height:292px}.compare{position:relative;bottom:auto}.actions{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header class="top"><div class="shell">
+  <div class="identity"><span class="mark" aria-hidden="true"><i></i></span><div><h1>南京公交查询</h1><p>线路、停靠站与走向图</p></div></div>
+  <p class="count-top" id="dataset"></p>
+</div></header>
+<main class="shell">
+  <section class="panel search-panel" aria-label="查询">
+    <div class="modes" role="group" aria-label="查询方式"><button type="button" id="line-mode" aria-pressed="true">查线路</button><button type="button" id="station-mode" aria-pressed="false">查站点</button></div>
+    <div class="search" role="search"><label for="query" class="sr" id="query-label">线路号或站名</label><input type="search" id="query" maxlength="120" autocomplete="off"><button type="button" id="clear-query" aria-label="清空搜索" hidden>×</button></div>
+    <div class="quick" aria-label="快捷查询"><button type="button" class="quiet" data-line-query="1路">1路</button><button type="button" class="quiet" data-line-query="551路">551路</button><button type="button" class="quiet" id="quick-stop">新街口</button></div>
+  </section>
+  <div class="layout">
+    <section class="panel" aria-labelledby="results-title">
+      <div class="catalog-top"><h2 id="results-title">线路</h2><p class="muted" id="result-count" role="status"></p></div>
+      <div class="filters" id="filters"><select id="type" aria-label="按线路类型筛选"></select></div>
+      <div id="results"></div>
+    </section>
+    <section class="panel" id="detail" aria-labelledby="detail-title">
+      <div id="detail-head"><h2 id="detail-title">线路详情</h2></div>
+      <div class="detail-grid">
+        <section class="stop-panel" aria-labelledby="stops-title"><div class="subhead"><h3 id="stops-title">停靠站</h3><button type="button" class="quiet" id="reverse">反向查看</button></div><div id="stops"></div></section>
+        <section class="map-panel" aria-labelledby="map-title">
+          <div class="subhead"><h3 id="map-title">走向示意图</h3><span class="small" id="map-caption"></span></div>
+          <div class="map-frame">
+            <canvas id="map" tabindex="0" aria-label="线路走向示意图"></canvas><span class="north" aria-hidden="true">▲ 北</span>
+            <div class="zoom"><button type="button" id="zoom-in" aria-label="放大地图">＋</button><button type="button" id="zoom-out" aria-label="缩小地图">－</button><button type="button" id="zoom-fit" aria-label="适配当前线路或站点">⌖</button></div>
+            <div class="map-label" id="map-label" hidden></div>
+          </div>
+          <div class="legend"><span id="legend-track" hidden><i></i>已有轨迹</span><span id="legend-estimate" hidden><i class="estimate"></i>分段轨迹</span><span><i class="faint"></i>其他公交线路</span><span id="legend-near" hidden><i class="connector"></i>站位与轨迹关联</span><span id="legend-far" hidden><i class="outlier"></i>待核实站位</span><a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></div>
+        </section>
+      </div>
+    </section>
+  </div>
+  <section class="panel compare" id="tray" aria-labelledby="tray-title" hidden>
+    <h3 id="tray-title">线路对比</h3><div id="pins"></div>
+    <div class="actions"><button type="button" class="quiet" id="overlay" aria-pressed="false">在图上叠加</button><button type="button" class="solid" id="compare-open">并排看站序</button><button type="button" class="quiet" id="compare-clear">清空</button></div>
+  </section>
+  <p class="note"><span id="data-note">数据来自 OpenStreetMap，正在载入线路。</span> <a href="./routes.json">下载站点与线路数据</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">数据许可 ODbL 1.0</a></p>
+</main>
+<dialog id="compare-box" aria-labelledby="compare-title"><form method="dialog" class="dialog-head"><h2 id="compare-title">并排看站序</h2><button class="quiet">关闭</button></form><div id="compare-content"></div></dialog>
+<output id="notice" role="status" hidden></output>
+<script type="module">
+'use strict';
+const get = id => document.getElementById(id);
+const data = await fetch('./routes.json').then(response=>{
+  if (!response.ok) throw new Error('Failed to load route data');
+  return response.json();
+}).catch(error=>{
+  get('dataset').textContent='线路资料载入失败';
+  get('data-note').textContent='刷新页面可重试。';
+  throw error;
+});
+const types = {night:'夜间',express:'快线'};
+const colors = ['#087656','#a84622','#2864aa','#893c87','#936208','#177d8d','#a8325b','#59692e'];
+const collator = new Intl.Collator('zh-CN',{numeric:true});
+const normalize = text => String(text ?? '').normalize('NFKC').toUpperCase().replace(/[\s·•]/g,'');
+const stationName = id => data.stops[id][0];
+const pointOf = id => data.stops[id].slice(1,3);
+const query = get('query'), results = get('results'), stopPanel = get('stops');
+const state = {mode:'lines',line:null,station:null,stop:null,reverse:false,overlay:false,pins:new Set(),limit:30};
+let matches = [], noticeTimer;
+
+function element(tag, className='', text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function button(text, className, handler, label) {
+  const el = element('button',className,text);
+  el.type = 'button';
+  el.addEventListener('click',handler);
+  if (label) el.setAttribute('aria-label',label);
+  return el;
+}
+const terminals = ids => stationName(ids[0])+' → '+stationName(ids.at(-1));
+const directionTitle = direction => direction.f&&direction.t?direction.f+' → '+direction.t:terminals(direction.order);
+const directions = line => line.returnDirection?[line,line.returnDirection]:[line];
+function trackInfo(line) {
+  if (!line.paths.length) return {track:'missing',trackLabel:'仅显示站位'};
+  if (line.paths.length>1) return {track:'partial',trackLabel:'分段轨迹'};
+  return {track:'solid',trackLabel:'已有轨迹'};
+}
+const lines = data.lines.map((line,id) => {
+  const chosen={...line,id,code:normalize(line.c),order:line.s,...trackInfo(line)};
+  if (line.returnDirection) {
+    const back=line.returnDirection;
+    chosen.returnDirection={...back,id,c:line.c,order:back.s,...trackInfo(back)};
+  }
+  chosen.names=[...new Set(directions(chosen).flatMap(d=>d.s.map(id=>normalize(stationName(id)))))];
+  return chosen;
+});
+const sorted = [...lines].sort((a,b)=>collator.compare(a.c,b.c));
+const groups = new Map();
+for (const line of lines) for (const direction of directions(line)) for (const id of direction.s) {
+  const name=stationName(id);
+  if (!groups.has(name)) groups.set(name,{name,terms:new Set([normalize(name)]),lines:new Set(),ids:new Set()});
+  const group=groups.get(name);
+  group.lines.add(line.id);
+  group.ids.add(id);
+}
+const stations = [...groups.values()].sort((a,b)=>b.lines.size-a.lines.size||collator.compare(a.name,b.name));
+state.line = sorted[0] ?? null;
+
+function score(line,term) {
+  if (line.code===term) return 150;
+  if (line.searchAliases?.some(code=>normalize(code)===term)) return 145;
+  const numeric=term.match(/^(\d+)(路|号线)?$/);
+  if (numeric) {
+    const code=line.code.match(/^\p{Script=Han}*(\d+)(路|号线)/u);
+    if (!code || numeric[1]!==code[1] || (numeric[2] && numeric[2]!==code[2])) return 0;
+    return line.code===numeric[1]+'路' ? 140 : 110;
+  }
+  if (/^[A-Z]+\d+$/.test(term)) return line.code.startsWith(term)&&!/^\d/.test(line.code.slice(term.length)) ? 115 : 0;
+  if (line.code.startsWith(term)) return 110;
+  if (line.code.includes(term)) return 90;
+  if (line.names.includes(term)) return 65;
+  return line.names.some(name=>name.includes(term)) ? 35 : 0;
+}
+function findResults() {
+  const term=normalize(query.value);
+  if (state.mode==='stations') {
+    return term ? stations.filter(s=>[...s.terms].some(name=>name.includes(term)))
+      .sort((a,b)=>Number(b.terms.has(term))-Number(a.terms.has(term))) : stations;
+  }
+  const type=get('type').value;
+  const eligible=sorted.filter(l=>!type||l.k.includes(type));
+  const parts=query.value.normalize('NFKC').split(/[\s,，、+；;]+/).map(normalize).filter(Boolean);
+  if (!parts.length) return eligible;
+  return eligible.map(line=>({line,score:parts.reduce((best,t)=>Math.max(best,score(line,t)),0)}))
+    .filter(r=>r.score>0).sort((a,b)=>b.score-a.score).map(r=>r.line);
+}
+function setMode(mode, value=query.value) {
+  state.mode=mode;
+  state.overlay=false;
+  state.stop=null;
+  state.reverse=false;
+  query.value=value;
+  const inLines=mode==='lines';
+  get('line-mode').setAttribute('aria-pressed',String(inLines));
+  get('station-mode').setAttribute('aria-pressed',String(!inLines));
+  get('filters').hidden=!inLines;
+  get('results-title').textContent=inLines?'线路':'站点';
+  get('query-label').textContent=inLines?'线路号或站名':'站名';
+  query.placeholder=inLines?'线路号或站名，如 1路、551路、新街口':'输入站名，如 新街口、南京站';
+  refreshSearch(true);
+}
+function refreshSearch(force = false) {
+  state.limit=30;
+  matches=findResults();
+  const key=state.mode==='lines'?'line':'station';
+  const same=matches.includes(state[key]);
+  if (!same) { state[key]=matches[0]??null; state.stop=null; state.reverse=false; }
+  drawResults(true);
+  if (force===true || !same) renderDetail(true);
+}
+function choose(item,jump=false) {
+  if (state.mode==='lines') state.line=item;
+  else state.station=item;
+  state.stop=null;
+  state.reverse=false;
+  state.overlay=false;
+  drawResults();
+  renderDetail(true);
+  if (jump&&matchMedia('(max-width:780px)').matches) get('detail').scrollIntoView({block:'start'});
+}
+function drawResults(reset=false) {
+  const listMode=state.mode==='lines';
+  const current=listMode?state.line:state.station;
+  const previous=reset?0:results.scrollTop;
+  const focus=results.contains(document.activeElement)?document.activeElement.dataset.focus:null;
+  const out=document.createDocumentFragment();
+  for (const item of matches.slice(0,state.limit)) {
+    const row=element('div','result'+(item===current?' current':''));
+    const entry=button('','result-main',()=>choose(item,true));
+    entry.dataset.focus='select-'+(listMode?item.id:item.name);
+    if (item===current) entry.setAttribute('aria-current','true');
+    entry.append(element('b','result-name',listMode?item.c:item.name),element('span','result-summary',
+      listMode?terminals(item.order)+' · '+item.s.length+' 站':item.lines.size+' 条线路经过'));
+    row.append(entry);
+    if (listMode) {
+      const active=state.pins.has(item.id);
+      const label=(active?'移出对比 ':'加入对比 ')+item.c;
+      const pin=button(active?'✓':'+','pin',()=>changePin(item.id),label);
+      pin.dataset.focus='pin-'+item.id;
+      pin.title=label;
+      pin.setAttribute('aria-pressed',String(active));
+      row.append(pin);
+    }
+    out.append(row);
+  }
+  if (!matches.length) out.append(element('p','empty','未找到匹配结果。试试更短的线路号、站名或清除筛选。'));
+  if (matches.length>state.limit) out.append(button('显示更多','quiet more',()=>{state.limit+=30;drawResults();}));
+  results.replaceChildren(out);
+  results.scrollTop=previous;
+  if (focus) [...results.querySelectorAll('[data-focus]')].find(el=>el.dataset.focus===focus)?.focus({preventScroll:true});
+  get('result-count').textContent=matches.length.toLocaleString('zh-CN')+(listMode?' 条':' 个');
+  get('clear-query').hidden=!query.value;
+}
+function fact(label,value) {
+  const el=element('span');
+  el.append(document.createTextNode(label+' '),element('b','',value));
+  return el;
+}
+function shownDirection(line) {
+  return state.mode==='lines'&&line===state.line&&state.reverse&&(line.returnDirection)||line;
+}
+function renderDetail(refit=false,preserveScroll=false) {
+  const oldScroll=stopPanel.scrollTop;
+  const lineMode=state.mode==='lines', line=lineMode?state.line:null, station=lineMode?null:state.station;
+  const direction=line?shownDirection(line):null;
+  const ordered=direction?.order;
+  const title=element('h2','',line?.c??station?.name??(lineMode?'选择线路':'选择站点'));
+  title.id='detail-title';
+  const label=element('div'), header=element('div','header-row'), head=get('detail-head');
+  const subtitle=line?directionTitle(direction):station?
+    station.lines.size+' 条线路经过'+(station.ids.size>1?' · '+station.ids.size+' 个同名站位':''):'搜索结果会显示在左侧。';
+  label.append(title,element('p','direction',subtitle));
+  header.append(label);
+  head.replaceChildren(header);
+  get('reverse').hidden=!line?.returnDirection;
+  get('reverse').textContent='切换方向';
+  get('stops-title').textContent=lineMode?'停靠站':'经过线路';
+  stopPanel.replaceChildren();
+  if (line) {
+    const pinned=state.pins.has(line.id);
+    const toggle=button(pinned?'已加入对比':'加入对比','quiet',()=>changePin(line.id));
+    toggle.setAttribute('aria-pressed',String(pinned));
+    header.append(toggle);
+    const details=element('div','facts');
+    const osm=element('a','','查看 OSM 线路资料');
+    osm.href='https://www.openstreetmap.org/relation/'+direction.osmId;
+    details.append(fact('已收录',ordered.length+' 站'),fact('地图',direction.trackLabel),osm);
+    const lineMarkers=markers(direction);
+    const outliers=[...lineMarkers.values()].filter(marker=>marker.unverified).length;
+    if (outliers) details.append(fact('站位待核实',outliers+' 站'));
+    head.append(details);
+    const list=element('ol');
+    ordered.forEach((id,index)=>{
+      const row=element('li','stop-row'), name=stationName(id);
+      row.dataset.stop=id;
+      const marker=lineMarkers.get(id);
+      const hint=stationPositionNote(marker);
+      if (marker?.unverified) row.classList.add('far');
+      const locate=button('','stop-item',()=>focusStop(id,true),hint?name+'，'+hint:'');
+      if (hint) locate.title=hint;
+      const dot=element('i','stop-dot');
+      dot.setAttribute('aria-hidden','true');
+      locate.append(dot,element('span','stop-index',index+1),element('span','',name));
+      row.append(locate,button('查站','station-link',()=>{
+        setMode('stations',name);
+        choose(groups.get(name));
+        focusStop(id,true);
+      },'查站 '+name));
+      list.append(row);
+    });
+    stopPanel.append(list);
+  } else if (station) {
+    for (const item of sorted.filter(l=>station.lines.has(l.id))) {
+      for (const option of directions(item)) {
+        const id=option.order.find(id=>stationName(id)===station.name);
+        if (id===undefined) continue;
+        const marker=markers(option).get(id);
+        const entry=button('','served',()=>{
+          get('type').value='';
+          setMode('lines',item.c);
+          choose(item);
+          if (option===item.returnDirection) {
+            state.reverse=true;
+            renderDetail(true);
+          }
+          focusStop(id,true);
+        });
+        const status=marker?.unverified?' · 站位待核实':'';
+        entry.append(element('b','',item.c),element('span','result-summary',directionTitle(option)+status));
+        stopPanel.append(entry);
+      }
+    }
+  } else stopPanel.append(element('p','empty','选择线路或站点后查看详情。'));
+  stopPanel.scrollTop=preserveScroll?oldScroll:0;
+  markStop(false);
+  renderPins();
+  syncMap(refit);
+}
+function changePin(id) {
+  if (state.pins.has(id)) state.pins.delete(id);
+  else if (state.pins.size<colors.length) state.pins.add(id);
+  else {
+    const notice=get('notice');
+    clearTimeout(noticeTimer);
+    notice.textContent='最多同时对比 8 条线路。';
+    notice.hidden=false;
+    noticeTimer=setTimeout(()=>{notice.hidden=true;},2100);
+    return;
+  }
+  const refit=state.overlay;
+  if (!state.pins.size) state.overlay=false;
+  drawResults();
+  renderDetail(refit,true);
+}
+function renderPins() {
+  get('tray').hidden=!state.pins.size;
+  get('compare-open').disabled=state.pins.size<2;
+  get('overlay').textContent=state.overlay?'退出地图叠加':'在图上叠加';
+  get('overlay').setAttribute('aria-pressed',String(state.overlay));
+  const chips=[...state.pins].map((id,index)=>{
+    const chip=button('','pin-chip',()=>changePin(id),'移出对比 '+lines[id].c), dot=element('i');
+    dot.style.background=colors[index];
+    chip.append(dot,document.createTextNode(lines[id].c+' ×'));
+    return chip;
+  });
+  get('pins').replaceChildren(...chips);
+}
+function compare() {
+  const routes=[...state.pins].map(id=>shownDirection(lines[id])), counts=new Map(), columns=element('div','columns');
+  for (const line of routes) for (const name of new Set(line.order.map(stationName))) counts.set(name,(counts.get(name)||0)+1);
+  const common=[...counts].filter(([,n])=>n>1).map(([name])=>name);
+  routes.forEach((line,index)=>{
+    const col=element('section','column'), list=element('ol');
+    col.style.borderTopColor=colors[index];
+    for (const id of line.order) {
+      const name=stationName(id);
+      list.append(element('li',counts.get(name)>1?'shared':'',name));
+    }
+    col.append(element('h3','',line.c),element('p','small',line.s.length+' 站'),list);
+    columns.append(col);
+  });
+  get('compare-content').replaceChildren(element('h3','','共同停靠的同名站'),
+    element('p','',common.length?common.join('、'):'没有匹配到同名停靠站。'),columns);
+  get('compare-box').showModal();
+}
+
+const canvas=get('map'), ctx=canvas.getContext('2d');
+const connectorLimit=1.2, snapLimit=.07;
+const basePath=new Path2D();
+let view={w:0,h:0,x:0,y:0,k:1,dpr:1}, pointer=null, frame=0, hitPoints=[], mapStations=new Map();
+for (const line of lines) for (const direction of directions(line)) {
+  direction.path=new Path2D();
+  for (const [first,...rest] of direction.paths) {
+    direction.path.moveTo(...first);
+    for (const point of rest) direction.path.lineTo(...point);
+  }
+  basePath.addPath(direction.path);
+}
+function nearestTrack([x,y],paths) {
+  let nearest=null, best=Infinity;
+  for (const points of paths) for (let i=1;i<points.length;i++) {
+    const [ax,ay]=points[i-1], [bx,by]=points[i], dx=bx-ax, dy=by-ay;
+    const len=dx*dx+dy*dy;
+    if (!len) continue;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len));
+    const px=ax+t*dx, py=ay+t*dy, distance=(x-px)**2+(y-py)**2;
+    if (distance<=best) {best=distance;nearest=[px,py];}
+  }
+  return nearest&&{point:nearest,distance:best};
+}
+function markers(line) {
+  if (line.markers) return line.markers;
+  line.markers=new Map();
+  line.s.forEach(id=>{
+    if (line.markers.has(id)) return;
+    const point=pointOf(id), nearby=nearestTrack(point,line.paths);
+    const distance=nearby?Math.sqrt(nearby.distance):null;
+    const far=distance!==null&&distance>connectorLimit;
+    const marker={point,distance,far,unverified:far};
+    if (nearby&&!marker.unverified) {
+      if (distance<=snapLimit) marker.point=nearby.point;
+      else marker.connector=nearby.point;
+    }
+    line.markers.set(id,marker);
+  });
+  return line.markers;
+}
+function stationPositionNote(marker) {
+  if (marker?.far) return '距轨迹 '+marker.distance.toLocaleString('zh-CN',{minimumFractionDigits:1,maximumFractionDigits:2})+' 公里';
+  if (marker?.unverified) return '站位待核实';
+  if (marker?.connector) return '站位偏离轨迹';
+  return '';
+}
+function drawnLines() {
+  if (state.overlay) return [...state.pins].map(id=>shownDirection(lines[id]));
+  return state.mode==='lines'&&state.line?[shownDirection(state.line)]:[];
+}
+function syncMap(refit) {
+  const active=drawnLines();
+  mapStations=new Map();
+  active.forEach((line,index)=>{
+    for (const [id,marker] of markers(line)) if (!mapStations.has(id)) mapStations.set(id,{...marker,color:colors[index]});
+  });
+  if (!active.length&&state.mode==='stations'&&state.station) {
+    const options=[...state.station.lines].flatMap(lineId=>directions(lines[lineId]));
+    for (const direction of options) for (const [id,marker] of markers(direction)) {
+      if (!state.station.ids.has(id)) continue;
+      const current=mapStations.get(id);
+      if (!current||(current.unverified&&!marker.unverified)||
+          (marker.unverified===current.unverified&&(marker.distance??Infinity)<(current.distance??Infinity))) {
+        mapStations.set(id,{...marker,connector:null,color:colors[0]});
+      }
+    }
+  }
+  get('map-caption').textContent=active.length===1&&active[0].track==='missing'?active[0].c+' · 仅显示站位':
+    active.length?active.map(l=>l.c).join('、'):state.mode==='stations'&&state.station?state.station.name:'全线网';
+  canvas.setAttribute('aria-label',get('map-caption').textContent+'走向示意图，可按方向键平移、加减键缩放');
+  get('legend-track').hidden=!active.some(line=>line.track==='solid');
+  get('legend-estimate').hidden=!active.some(line=>line.track==='partial');
+  get('legend-near').hidden=![...mapStations.values()].some(m=>m.connector);
+  get('legend-far').hidden=![...mapStations.values()].some(m=>m.unverified);
+  updateMapLabel();
+  if (refit) fit();
+  drawSoon();
+}
+function updateMapLabel() {
+  const active=mapStations.get(state.stop), label=get('map-label');
+  label.hidden=!active;
+  label.textContent=active?[stationName(state.stop),stationPositionNote(active)].filter(Boolean).join(' · '):'';
+}
+function fit() {
+  if (!view.w||!view.h) return;
+  const points=drawnLines().flatMap(line=>line.paths.flat());
+  for (const marker of mapStations.values()) points.push(marker.point);
+  if (!points.length) for (const line of lines) for (const path of line.paths) for (const point of path) points.push(point);
+  if (!points.length) return;
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for (const [x,y] of points) {
+    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  const margin=Math.min(45,view.w*.15,view.h*.15);
+  view.k=Math.max(.7,Math.min(40,(view.w-margin*2)/Math.max(3,maxX-minX),(view.h-margin*2)/Math.max(3,maxY-minY)));
+  view.x=view.w/2-(minX+maxX)/2*view.k;
+  view.y=view.h/2-(minY+maxY)/2*view.k;
+}
+function resize() {
+  const bounds=canvas.getBoundingClientRect(), dpr=Math.min(2,devicePixelRatio||1);
+  if (!bounds.width||!bounds.height||(view.w===bounds.width&&view.h===bounds.height&&view.dpr===dpr)) return;
+  Object.assign(view,{w:bounds.width,h:bounds.height,dpr});
+  canvas.width=Math.round(view.w*dpr);
+  canvas.height=Math.round(view.h*dpr);
+  fit();draw();
+}
+function drawSoon() {
+  if (!frame) frame=requestAnimationFrame(()=>{frame=0;draw();});
+}
+function stroke(path,color,width,dash=[]) {
+  ctx.strokeStyle=color;
+  ctx.lineWidth=width/view.k;
+  ctx.setLineDash(dash);
+  ctx.stroke(path);
+}
+function draw() {
+  const {w,h,x,y,k,dpr}=view;
+  if (!w||!h) return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.setTransform(dpr*k,0,0,dpr*k,dpr*x,dpr*y);
+  ctx.lineCap=ctx.lineJoin='round';
+  stroke(basePath,'#9cb0a77a',.8);
+  drawnLines().forEach((line,index)=>{
+    if (line.track==='missing') return;
+    const dash=line.track==='solid'?[]:[7/k,5/k];
+    stroke(line.path,'#fff',6,dash);
+    stroke(line.path,colors[index],3.2,dash);
+  });
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.setLineDash([2,3]);
+  for (const [id,m] of mapStations) {
+    if (!m.connector) continue;
+    ctx.beginPath();ctx.moveTo(m.point[0]*k+x,m.point[1]*k+y);
+    ctx.lineTo(m.connector[0]*k+x,m.connector[1]*k+y);
+    ctx.globalAlpha=id===state.stop ? .95 : .65;
+    ctx.strokeStyle=m.color;ctx.lineWidth=1.5;ctx.stroke();
+  }
+  ctx.globalAlpha=1;ctx.setLineDash([]);
+  hitPoints=[];
+  for (const [id,m] of mapStations) {
+    const px=m.point[0]*k+x, py=m.point[1]*k+y;
+    if (px<-10||px>w+10||py<-10||py>h+10) continue;
+    hitPoints.push({id,x:px,y:py});
+    const color=m.unverified?'#94641c':m.color, active=id===state.stop;
+    ctx.beginPath();ctx.arc(px,py,active?6:3.2,0,Math.PI*2);
+    ctx.fillStyle=active?color:'#fff';ctx.fill();
+    ctx.strokeStyle=color;ctx.lineWidth=active?2.3:1.45;ctx.stroke();
+  }
+}
+function markStop(scroll) {
+  let highlighted=null;
+  for (const row of stopPanel.querySelectorAll('.stop-row')) {
+    const active=Number(row.dataset.stop)===state.stop;
+    row.classList.toggle('active',active);
+    if (active&&!highlighted) highlighted=row;
+  }
+  if (scroll&&highlighted) stopPanel.scrollTop=Math.max(0,stopPanel.scrollTop+
+    highlighted.getBoundingClientRect().top-stopPanel.getBoundingClientRect().top-stopPanel.clientHeight/3);
+}
+function focusStop(id,center) {
+  if (!data.stops[id]) return;
+  state.stop=id;
+  if (center) {
+    const [x,y]=mapStations.get(id)?.point??pointOf(id);
+    view.x=view.w/2-x*view.k; view.y=view.h/2-y*view.k;
+  }
+  markStop(!center);
+  updateMapLabel();
+  drawSoon();
+}
+function zoom(factor,x=view.w/2,y=view.h/2) {
+  const next=Math.min(110,Math.max(.7,view.k*factor));
+  view.x=x-(x-view.x)*next/view.k; view.y=y-(y-view.y)*next/view.k; view.k=next;
+  drawSoon();
+}
+canvas.addEventListener('wheel',event=>{
+  event.preventDefault();
+  zoom(Math.exp(-Math.max(-160,Math.min(160,event.deltaY))*.0025),event.offsetX,event.offsetY);
+},{passive:false});
+canvas.addEventListener('pointerdown',event=>{
+  if (event.button!==0) return;
+  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,moved:0};
+  canvas.setPointerCapture(event.pointerId);
+  canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove',event=>{
+  if (!pointer||pointer.id!==event.pointerId) return;
+  const dx=event.clientX-pointer.x, dy=event.clientY-pointer.y;
+  view.x+=dx;view.y+=dy;pointer.moved+=Math.hypot(dx,dy);
+  pointer.x=event.clientX;pointer.y=event.clientY;drawSoon();
+});
+function endPointer(event) {
+  if (!pointer||pointer.id!==event.pointerId) return;
+  if (event.type==='pointerup'&&pointer.moved<5) {
+    const bounds=canvas.getBoundingClientRect();
+    let closest=null,best=12;
+    for (const point of hitPoints) {
+      const distance=Math.hypot(event.clientX-bounds.left-point.x,event.clientY-bounds.top-point.y);
+      if (distance<best) {best=distance;closest=point;}
+    }
+    if (closest) focusStop(closest.id,false);
+  }
+  pointer=null;
+  canvas.classList.remove('dragging');
+}
+for (const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event,endPointer);
+canvas.addEventListener('keydown',event=>{
+  const pan={ArrowLeft:[28,0],ArrowRight:[-28,0],ArrowUp:[0,28],ArrowDown:[0,-28]}[event.key];
+  if (pan) {view.x+=pan[0];view.y+=pan[1];drawSoon();}
+  else if (event.key==='+'||event.key==='=') zoom(1.25);
+  else if (event.key==='-') zoom(.8);
+  else if (event.key==='Home') {fit();drawSoon();}
+  else return;
+  event.preventDefault();
+});
+function filterOptions(id,title,labels,present) {
+  get(id).append(new Option(title,''));
+  for (const [value,name] of Object.entries(labels)) if (present.has(value)) get(id).append(new Option(name,value));
+  get(id).addEventListener('change',refreshSearch);
+}
+filterOptions('type','全部类型',types,new Set(lines.flatMap(l=>l.k)));
+get('dataset').textContent=lines.length+' 条线路 · '+stations.length.toLocaleString('zh-CN')+' 个站名';
+get('data-note').textContent='OpenStreetMap 社区资料，快照保存于 '+data.snapshotDate+'。部分线路和站点尚未收录，乘车信息以运营方为准。';
+get('line-mode').addEventListener('click',()=>setMode('lines'));
+get('station-mode').addEventListener('click',()=>setMode('stations'));
+get('quick-stop').addEventListener('click',()=>setMode('stations','新街口'));
+for (const el of document.querySelectorAll('[data-line-query]')) {
+  el.hidden=!lines.some(line=>line.c===el.dataset.lineQuery);
+  el.addEventListener('click',()=>{get('type').value='';setMode('lines',el.dataset.lineQuery);});
+}
+get('clear-query').addEventListener('click',()=>{query.value='';refreshSearch();query.focus();});
+query.addEventListener('input',refreshSearch);
+query.addEventListener('keydown',event=>{if (event.key==='Enter'&&matches.length) choose(matches[0],true);});
+get('reverse').addEventListener('click',()=>{
+  state.reverse=!state.reverse;
+  const paired=Boolean(state.line?.returnDirection);
+  if (paired) state.stop=null;
+  renderDetail(paired,!paired);
+});
+get('overlay').addEventListener('click',()=>{state.overlay=!state.overlay;renderPins();syncMap(true);});
+get('compare-clear').addEventListener('click',()=>{state.pins.clear();state.overlay=false;drawResults();renderDetail(true,true);});
+get('compare-open').addEventListener('click',compare);
+get('zoom-in').addEventListener('click',()=>zoom(1.25));
+get('zoom-out').addEventListener('click',()=>zoom(.8));
+get('zoom-fit').addEventListener('click',()=>{fit();drawSoon();});
+new ResizeObserver(resize).observe(canvas);
+setMode('lines','');
+resize();
+</script>
+</body>
+</html>
