@@ -200,8 +200,10 @@ const query = get('query'), results = get('results'), stopPanel = get('stops');
 const state = {mode:'lines',line:null,station:null,stop:null,selectedDirections:new Map(),overlay:false,pins:new Set(),limit:30};
 const routeNotices = {
   '1路': ['官方通告列出的发车站为南堡公园、建康路·夫子庙。下面是地图资料已收录的片段。','https://jtj.nanjing.gov.cn/njsjtysj/202412/t20241206_5027238.html'],
+  '8路': ['2026 年 11 月 29 日起，8 路往返均恢复经湖南路接中央路。恢复路段停靠湖南路西、湖南路、玄武门，另有玄武湖公园西侧和观音里东侧站位。原绕行期间的 6 个临时站已撤。','https://jtj.nanjing.gov.cn/njsjtysj/202611/t20261125_6048672.html'],
   '13路': ['官方通告载明，开往南京站·南广场西方向自 2026 年 5 月 30 日恢复钟阜路至建宁路行驶。','https://jtj.nanjing.gov.cn/njsjtysj/202605/t20260525_5845741.html']
 };
+const restoredStops8 = ['湖南路西','湖南路','玄武门','玄武湖公园','观音里'];
 let matches = [], noticeTimer;
 
 function element(tag, className='', text) {
@@ -233,6 +235,7 @@ const lines = data.lines.map((line,id) => {
     chosen.returnDirection={...back,id,c:line.c,order:back.s,...trackInfo(back)};
   }
   chosen.names=[...new Set(directions(chosen).flatMap(d=>d.s.map(id=>normalize(stationName(id)))))];
+  if (line.c==='8路') chosen.names.push(...restoredStops8.map(normalize));
   return chosen;
 });
 const sorted = [...lines].sort((a,b)=>collator.compare(a.c,b.c));
@@ -367,7 +370,7 @@ function renderDetail(refit=false,preserveScroll=false) {
     directionControl.replaceChildren(...directions(line).map((option,index)=>new Option(directionTitle(option),String(index))));
     directionControl.value=direction===line?'0':'1';
   }
-  get('stops-title').textContent=lineMode?'停靠站':'经过线路';
+  get('stops-title').textContent=lineMode?(line?.c==='8路'?'存档停靠站':'停靠站'):'经过线路';
   stopPanel.replaceChildren();
   if (line) {
     const pinned=state.pins.has(line.id);
@@ -377,7 +380,7 @@ function renderDetail(refit=false,preserveScroll=false) {
     const details=element('div','facts');
     const osm=element('a','','查看 OSM 线路资料');
     osm.href='https://www.openstreetmap.org/relation/'+direction.osmId;
-    details.append(fact('已收录',ordered.length+' 站'),fact('地图',direction.trackLabel));
+    details.append(fact('已收录',ordered.length+' 站'),fact('地图',line.c==='8路'?'历史线路片段':direction.trackLabel));
     if (direction.partialStops) details.append(fact('站序','资料片段'));
     if (!line.returnDirection) details.append(fact('方向','仅收录一个方向'));
     details.append(osm);
@@ -551,7 +554,8 @@ function syncMap(refit) {
       }
     }
   }
-  get('map-caption').textContent=active.length===1&&active[0].track==='missing'?active[0].c+' · 仅显示站位':
+  get('map-caption').textContent=active.length===1&&active[0].c==='8路'?'8路 · 历史线路片段':
+    active.length===1&&active[0].track==='missing'?active[0].c+' · 仅显示站位':
     active.length?active.map(l=>l.c).join('、'):state.mode==='stations'&&state.station?state.station.name:'全线网';
   canvas.setAttribute('aria-label',get('map-caption').textContent+'走向示意图，可按方向键平移、加减键缩放');
   get('legend-track').hidden=!active.some(line=>line.track==='solid');
