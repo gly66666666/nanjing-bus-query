@@ -99,6 +99,13 @@
   .zoom button+button{border-top:1px solid var(--line)}
   .north{position:absolute;left:12px;top:10px;color:#40665a;font-size:.76rem;font-weight:750;pointer-events:none}
   .map-label{position:absolute;left:10px;bottom:10px;padding:6px 8px;background:white;border:1px solid #bdd3c7;border-radius:6px;color:var(--dark);font-weight:700;pointer-events:none}
+  .map-cluster{position:absolute;bottom:10px;left:10px;max-width:calc(100% - 20px);background:white;border:1px solid #bdd3c7;border-radius:8px;padding:8px;box-shadow:0 2px 8px #15382d25}
+  .cluster-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:4px}
+  #cluster-stops{display:grid;max-height:140px;overflow:auto}
+  #cluster-stops button{text-align:left;margin:2px 0}
+  .stop-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  #direction{min-width:0;max-width:100%;font-size:.8rem}
+  .route-note{margin:7px 0 0;color:var(--muted);font-size:.83rem}
   .legend{display:flex;flex-wrap:wrap;gap:8px 13px;padding:9px 11px;border-top:1px solid var(--line);color:var(--muted);font-size:.76rem}
   .legend span{display:flex;align-items:center;gap:5px}
   .legend i{width:17px;border-top:2px solid var(--green)}
@@ -150,15 +157,16 @@
     <section class="panel" id="detail" aria-labelledby="detail-title">
       <div id="detail-head"><h2 id="detail-title">线路详情</h2></div>
       <div class="detail-grid">
-        <section class="stop-panel" aria-labelledby="stops-title"><div class="subhead"><h3 id="stops-title">停靠站</h3><button type="button" class="quiet" id="reverse">反向查看</button></div><div id="stops"></div></section>
+        <section class="stop-panel" aria-labelledby="stops-title"><div class="subhead stop-heading"><h3 id="stops-title">停靠站</h3><select id="direction" aria-label="行驶方向" hidden></select></div><div id="stops"></div></section>
         <section class="map-panel" aria-labelledby="map-title">
           <div class="subhead"><h3 id="map-title">走向示意图</h3><span class="small" id="map-caption"></span></div>
           <div class="map-frame">
             <canvas id="map" tabindex="0" aria-label="线路走向示意图"></canvas><span class="north" aria-hidden="true">▲ 北</span>
             <div class="zoom"><button type="button" id="zoom-in" aria-label="放大地图">＋</button><button type="button" id="zoom-out" aria-label="缩小地图">－</button><button type="button" id="zoom-fit" aria-label="适配当前线路或站点">⌖</button></div>
             <div class="map-label" id="map-label" hidden></div>
+            <section class="map-cluster" id="map-cluster" aria-labelledby="cluster-title" hidden><div class="cluster-head"><strong id="cluster-title">附近站位</strong><button type="button" class="quiet" id="cluster-close">关闭</button></div><div id="cluster-stops"></div></section>
           </div>
-          <div class="legend"><span id="legend-track" hidden><i></i>已有轨迹</span><span id="legend-estimate" hidden><i class="estimate"></i>分段轨迹</span><span><i class="faint"></i>其他公交线路</span><span id="legend-near" hidden><i class="connector"></i>站位与轨迹关联</span><span id="legend-far" hidden><i class="outlier"></i>待核实站位</span><a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></div>
+          <div class="legend"><span id="legend-track" hidden><i></i>已有轨迹</span><span id="legend-estimate" hidden><i class="estimate"></i>分段轨迹</span><span><i class="faint"></i>其他公交线路</span><span id="legend-near" hidden><i class="connector"></i>站位与轨迹关联</span><span id="legend-far" hidden><i class="outlier"></i>待核实站位</span><span id="legend-cluster" hidden>数字圆点可展开附近站位</span><a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></div>
         </section>
       </div>
     </section>
@@ -189,7 +197,11 @@ const normalize = text => String(text ?? '').normalize('NFKC').toUpperCase().rep
 const stationName = id => data.stops[id][0];
 const pointOf = id => data.stops[id].slice(1,3);
 const query = get('query'), results = get('results'), stopPanel = get('stops');
-const state = {mode:'lines',line:null,station:null,stop:null,reverse:false,overlay:false,pins:new Set(),limit:30};
+const state = {mode:'lines',line:null,station:null,stop:null,selectedDirections:new Map(),overlay:false,pins:new Set(),limit:30};
+const routeNotices = {
+  '1路': ['官方通告列出的发车站为南堡公园、建康路·夫子庙。下面是地图资料已收录的片段。','https://jtj.nanjing.gov.cn/njsjtysj/202412/t20241206_5027238.html'],
+  '13路': ['官方通告载明，开往南京站·南广场西方向自 2026 年 5 月 30 日恢复钟阜路至建宁路行驶。','https://jtj.nanjing.gov.cn/njsjtysj/202605/t20260525_5845741.html']
+};
 let matches = [], noticeTimer;
 
 function element(tag, className='', text) {
@@ -206,9 +218,10 @@ function button(text, className, handler, label) {
   return el;
 }
 const terminals = ids => stationName(ids[0])+' → '+stationName(ids.at(-1));
-const directionTitle = direction => direction.f&&direction.t?direction.f+' → '+direction.t:terminals(direction.order);
+const directionTitle = direction => direction.terminalsKnown?direction.f+' → '+direction.t:terminals(direction.order)+'（收录区间）';
 const directions = line => line.returnDirection?[line,line.returnDirection]:[line];
 function trackInfo(line) {
+  if (line.trackIssue) return {track:'missing',trackLabel:'站序与轨迹偏差较大，暂显示站位'};
   if (!line.paths.length) return {track:'missing',trackLabel:'仅显示站位'};
   if (line.paths.length>1) return {track:'partial',trackLabel:'分段轨迹'};
   return {track:'solid',trackLabel:'已有轨迹'};
@@ -266,7 +279,6 @@ function setMode(mode, value=query.value) {
   state.mode=mode;
   state.overlay=false;
   state.stop=null;
-  state.reverse=false;
   query.value=value;
   const inLines=mode==='lines';
   get('line-mode').setAttribute('aria-pressed',String(inLines));
@@ -282,7 +294,7 @@ function refreshSearch(force = false) {
   matches=findResults();
   const key=state.mode==='lines'?'line':'station';
   const same=matches.includes(state[key]);
-  if (!same) { state[key]=matches[0]??null; state.stop=null; state.reverse=false; }
+  if (!same) { state[key]=matches[0]??null; state.stop=null; }
   drawResults(true);
   if (force===true || !same) renderDetail(true);
 }
@@ -290,7 +302,6 @@ function choose(item,jump=false) {
   if (state.mode==='lines') state.line=item;
   else state.station=item;
   state.stop=null;
-  state.reverse=false;
   state.overlay=false;
   drawResults();
   renderDetail(true);
@@ -308,7 +319,7 @@ function drawResults(reset=false) {
     entry.dataset.focus='select-'+(listMode?item.id:item.name);
     if (item===current) entry.setAttribute('aria-current','true');
     entry.append(element('b','result-name',listMode?item.c:item.name),element('span','result-summary',
-      listMode?terminals(item.order)+' · '+item.s.length+' 站':item.lines.size+' 条线路经过'));
+      listMode?directionTitle(shownDirection(item)):item.lines.size+' 条线路经过'));
     row.append(entry);
     if (listMode) {
       const active=state.pins.has(item.id);
@@ -335,7 +346,7 @@ function fact(label,value) {
   return el;
 }
 function shownDirection(line) {
-  return state.mode==='lines'&&line===state.line&&state.reverse&&(line.returnDirection)||line;
+  return state.selectedDirections.get(line.id)??line;
 }
 function renderDetail(refit=false,preserveScroll=false) {
   const oldScroll=stopPanel.scrollTop;
@@ -350,8 +361,12 @@ function renderDetail(refit=false,preserveScroll=false) {
   label.append(title,element('p','direction',subtitle));
   header.append(label);
   head.replaceChildren(header);
-  get('reverse').hidden=!line?.returnDirection;
-  get('reverse').textContent='切换方向';
+  const directionControl=get('direction');
+  directionControl.hidden=!line?.returnDirection;
+  if (line?.returnDirection) {
+    directionControl.replaceChildren(...directions(line).map((option,index)=>new Option(directionTitle(option),String(index))));
+    directionControl.value=direction===line?'0':'1';
+  }
   get('stops-title').textContent=lineMode?'停靠站':'经过线路';
   stopPanel.replaceChildren();
   if (line) {
@@ -362,11 +377,22 @@ function renderDetail(refit=false,preserveScroll=false) {
     const details=element('div','facts');
     const osm=element('a','','查看 OSM 线路资料');
     osm.href='https://www.openstreetmap.org/relation/'+direction.osmId;
-    details.append(fact('已收录',ordered.length+' 站'),fact('地图',direction.trackLabel),osm);
+    details.append(fact('已收录',ordered.length+' 站'),fact('地图',direction.trackLabel));
+    if (direction.partialStops) details.append(fact('站序','资料片段'));
+    if (!line.returnDirection) details.append(fact('方向','仅收录一个方向'));
+    details.append(osm);
     const lineMarkers=markers(direction);
     const outliers=[...lineMarkers.values()].filter(marker=>marker.unverified).length;
     if (outliers) details.append(fact('站位待核实',outliers+' 站'));
     head.append(details);
+    const notice=routeNotices[line.c];
+    if (notice) {
+      const official=element('a','','查看官方通告');
+      official.href=notice[1];
+      const note=element('p','route-note',notice[0]+' ');
+      note.append(official);
+      head.append(note);
+    }
     const list=element('ol');
     ordered.forEach((id,index)=>{
       const row=element('li','stop-row'), name=stationName(id);
@@ -395,12 +421,9 @@ function renderDetail(refit=false,preserveScroll=false) {
         const marker=markers(option).get(id);
         const entry=button('','served',()=>{
           get('type').value='';
+          state.selectedDirections.set(item.id,option);
           setMode('lines',item.c);
           choose(item);
-          if (option===item.returnDirection) {
-            state.reverse=true;
-            renderDetail(true);
-          }
           focusStop(id,true);
         });
         const status=marker?.unverified?' · 站位待核实':'';
@@ -454,7 +477,7 @@ function compare() {
       const name=stationName(id);
       list.append(element('li',counts.get(name)>1?'shared':'',name));
     }
-    col.append(element('h3','',line.c),element('p','small',line.s.length+' 站'),list);
+    col.append(element('h3','',line.c),element('p','small',directionTitle(line)+' · '+line.s.length+' 站'),list);
     columns.append(col);
   });
   get('compare-content').replaceChildren(element('h3','','共同停靠的同名站'),
@@ -463,7 +486,7 @@ function compare() {
 }
 
 const canvas=get('map'), ctx=canvas.getContext('2d');
-const connectorLimit=1.2, snapLimit=.07;
+const connectorLimit=.25, minimumConnector=.055;
 const basePath=new Path2D();
 let view={w:0,h:0,x:0,y:0,k:1,dpr:1}, pointer=null, frame=0, hitPoints=[], mapStations=new Map();
 for (const line of lines) for (const direction of directions(line)) {
@@ -495,10 +518,7 @@ function markers(line) {
     const distance=nearby?Math.sqrt(nearby.distance):null;
     const far=distance!==null&&distance>connectorLimit;
     const marker={point,distance,far,unverified:far};
-    if (nearby&&!marker.unverified) {
-      if (distance<=snapLimit) marker.point=nearby.point;
-      else marker.connector=nearby.point;
-    }
+    if (nearby&&distance>minimumConnector&&!far) marker.connector=nearby.point;
     line.markers.set(id,marker);
   });
   return line.markers;
@@ -514,6 +534,7 @@ function drawnLines() {
   return state.mode==='lines'&&state.line?[shownDirection(state.line)]:[];
 }
 function syncMap(refit) {
+  get('map-cluster').hidden=true;
   const active=drawnLines();
   mapStations=new Map();
   active.forEach((line,index)=>{
@@ -606,12 +627,36 @@ function draw() {
   for (const [id,m] of mapStations) {
     const px=m.point[0]*k+x, py=m.point[1]*k+y;
     if (px<-10||px>w+10||py<-10||py>h+10) continue;
-    hitPoints.push({id,x:px,y:py});
-    const color=m.unverified?'#94641c':m.color, active=id===state.stop;
-    ctx.beginPath();ctx.arc(px,py,active?6:3.2,0,Math.PI*2);
-    ctx.fillStyle=active?color:'#fff';ctx.fill();
-    ctx.strokeStyle=color;ctx.lineWidth=active?2.3:1.45;ctx.stroke();
+    const cluster=hitPoints.find(group=>Math.hypot(px-group.x,py-group.y)<12);
+    if (cluster) cluster.ids.push(id);
+    else hitPoints.push({ids:[id],x:px,y:py});
   }
+  get('legend-cluster').hidden=!hitPoints.some(group=>group.ids.length>1);
+  for (const group of hitPoints) {
+    const {ids,x:cx,y:cy}=group, crowded=ids.length>1, active=ids.includes(state.stop);
+    const marker=mapStations.get(ids[0]);
+    const color=ids.some(id=>mapStations.get(id).unverified)?'#94641c':marker.color;
+    ctx.beginPath();ctx.arc(cx,cy,crowded?9:active?6:3.2,0,Math.PI*2);
+    ctx.fillStyle=active||crowded?color:'#fff';ctx.fill();
+    ctx.strokeStyle=crowded?'#fff':color;ctx.lineWidth=active?2.3:1.45;ctx.stroke();
+    if (crowded) {
+      ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(String(ids.length),cx,cy);
+    }
+  }
+}
+
+function showCluster(ids) {
+  const control=get('cluster-stops');
+  const order=state.line&&state.mode==='lines'?shownDirection(state.line).order:[];
+  const entries=ids.map(id=>{
+    const index=order.indexOf(id);
+    return button((index>=0?(index+1)+' · ':'')+stationName(id),'quiet',()=>{focusStop(id,true);canvas.focus();});
+  });
+  get('cluster-title').textContent=ids.length+' 个附近站位';
+  control.replaceChildren(...entries);
+  get('map-cluster').hidden=false;
+  entries[0].focus();
 }
 function markStop(scroll) {
   let highlighted=null;
@@ -625,6 +670,7 @@ function markStop(scroll) {
 }
 function focusStop(id,center) {
   if (!data.stops[id]) return;
+  get('map-cluster').hidden=true;
   state.stop=id;
   if (center) {
     const [x,y]=mapStations.get(id)?.point??pointOf(id);
@@ -635,6 +681,7 @@ function focusStop(id,center) {
   drawSoon();
 }
 function zoom(factor,x=view.w/2,y=view.h/2) {
+  get('map-cluster').hidden=true;
   const next=Math.min(110,Math.max(.7,view.k*factor));
   view.x=x-(x-view.x)*next/view.k; view.y=y-(y-view.y)*next/view.k; view.k=next;
   drawSoon();
@@ -645,6 +692,7 @@ canvas.addEventListener('wheel',event=>{
 },{passive:false});
 canvas.addEventListener('pointerdown',event=>{
   if (event.button!==0) return;
+  get('map-cluster').hidden=true;
   pointer={id:event.pointerId,x:event.clientX,y:event.clientY,moved:0};
   canvas.setPointerCapture(event.pointerId);
   canvas.classList.add('dragging');
@@ -664,7 +712,8 @@ function endPointer(event) {
       const distance=Math.hypot(event.clientX-bounds.left-point.x,event.clientY-bounds.top-point.y);
       if (distance<best) {best=distance;closest=point;}
     }
-    if (closest) focusStop(closest.id,false);
+    if (closest?.ids.length===1) focusStop(closest.ids[0],false);
+    else if (closest) showCluster(closest.ids);
   }
   pointer=null;
   canvas.classList.remove('dragging');
@@ -697,11 +746,12 @@ for (const el of document.querySelectorAll('[data-line-query]')) {
 get('clear-query').addEventListener('click',()=>{query.value='';refreshSearch();query.focus();});
 query.addEventListener('input',refreshSearch);
 query.addEventListener('keydown',event=>{if (event.key==='Enter'&&matches.length) choose(matches[0],true);});
-get('reverse').addEventListener('click',()=>{
-  state.reverse=!state.reverse;
-  const paired=Boolean(state.line?.returnDirection);
-  if (paired) state.stop=null;
-  renderDetail(paired,!paired);
+get('direction').addEventListener('change',event=>{
+  if (!state.line?.returnDirection) return;
+  state.selectedDirections.set(state.line.id,directions(state.line)[Number(event.target.value)]);
+  state.stop=null;
+  drawResults();
+  renderDetail(true);
 });
 get('overlay').addEventListener('click',()=>{state.overlay=!state.overlay;renderPins();syncMap(true);});
 get('compare-clear').addEventListener('click',()=>{state.pins.clear();state.overlay=false;drawResults();renderDetail(true,true);});
@@ -709,6 +759,7 @@ get('compare-open').addEventListener('click',compare);
 get('zoom-in').addEventListener('click',()=>zoom(1.25));
 get('zoom-out').addEventListener('click',()=>zoom(.8));
 get('zoom-fit').addEventListener('click',()=>{fit();drawSoon();});
+get('cluster-close').addEventListener('click',()=>{get('map-cluster').hidden=true;canvas.focus();});
 new ResizeObserver(resize).observe(canvas);
 setMode('lines','');
 resize();
